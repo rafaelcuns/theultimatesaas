@@ -53,7 +53,7 @@ theultimatesaas/
   - **Ação Manual:** Criar o projeto no Supabase, rodar `supabase/schema.sql` no **SQL Editor**, desativar *Confirm email* em **Auth → Providers → Email** (para agilizar testes) e colar as chaves do Supabase no `.env.local`.
   - **Validação:** `npm run dev` sobe sem erros, `npx tsc --noEmit` passa e a tabela `profiles` aparece no Table Editor com RLS ativo.
 
-- [ ] **Etapa 2 — Core Server-Side (Supabase, Planos e Server Actions)**
+- [x] **Etapa 2 — Core Server-Side (Supabase, Planos e Server Actions)**
   - **O que fazer:**
     - Criar `src/lib/supabase.ts` com `createSupabaseServer()`, `createSupabaseAdmin()` (Service Role) e `getUserProfile()`.
     - Criar `src/lib/saas.ts` com os tipos, catálogo de planos (*Starter* grátis, *Pro* \$29/mês ou \$348/ano — **0% OFF**, *Enterprise* \$999/mês ou \$11.988/ano — **0% OFF**), helper `isPaid(profile)` e funções `createLemonCheckout()` + `verifyWebhookSignature()` (`node:crypto`).

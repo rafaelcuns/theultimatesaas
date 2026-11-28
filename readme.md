@@ -22,4 +22,4 @@
 - **Instalar e rodar:** `npm install` → preencher `.env.local` (copiado de `.env.example`) → `npm run dev` em `http://localhost:3000`.
 - **Banco de dados:** Executar `supabase/schema.sql` no SQL Editor do Supabase (cria `public.profiles`, RLS e trigger de signup).
 - **Variáveis de ambiente:** `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `LEMONSQUEEZY_API_KEY`, `LEMONSQUEEZY_STORE_ID`, `LEMONSQUEEZY_WEBHOOK_SECRET` e os 4 IDs `LEMONSQUEEZY_VARIANT_*`.
-- **Próxima etapa:** **Etapa 2 — Core Server-Side (Supabase, Planos e Server Actions)** no `planejamento.md`.
+- **Próxima etapa:** **Etapa 3 — Webhook da Lemon Squeezy** no `planejamento.md`.
