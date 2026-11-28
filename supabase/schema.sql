@@ -8,15 +8,16 @@ create table if not exists public.profiles (
     check (subscription_status in (
       'free',
       'active',
-      'on_trial',
+      'trialing',
       'paused',
       'past_due',
       'unpaid',
-      'cancelled',
-      'expired'
+      'canceled',
+      'incomplete',
+      'incomplete_expired'
     )),
-  lemon_squeezy_customer_id text,
-  lemon_squeezy_subscription_id text,
+  stripe_customer_id text,
+  stripe_subscription_id text,
   dark_mode_enabled boolean not null default false,
   updated_at timestamptz not null default now()
 );

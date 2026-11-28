@@ -4,8 +4,8 @@ import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
-  createLemonCheckout,
-  getVariantId,
+  createStripeCheckout,
+  getPriceId,
   isPaid,
   type BillingInterval,
   type PlanId,
@@ -269,20 +269,21 @@ export async function startCheckout(
     return { checkoutUrl: null, error: "UNAUTHENTICATED" };
   }
 
-  const variantId = getVariantId(planId, interval);
-  if (!variantId) {
+  const priceId = getPriceId(planId, interval);
+  if (!priceId) {
     return {
       checkoutUrl: null,
-      error: `Missing Lemon Squeezy variant ID for ${planId} (${interval}).`,
+      error: `Missing Stripe Price ID for ${planId} (${interval}).`,
     };
   }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
-  const checkoutUrl = await createLemonCheckout({
-    variantId,
+  const checkoutUrl = await createStripeCheckout({
+    priceId,
     userId: user.id,
     userEmail: user.email ?? "",
-    redirectUrl: `${appUrl}/dashboard?checkout=success`,
+    successUrl: `${appUrl}/dashboard?checkout=success`,
+    cancelUrl: `${appUrl}/pricing`,
   });
 
   return { checkoutUrl, error: null };

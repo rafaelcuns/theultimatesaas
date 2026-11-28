@@ -1,24 +1,25 @@
-import crypto from "node:crypto";
+import Stripe from "stripe";
 
 export type PlanId = "starter" | "pro" | "enterprise";
 export type BillingInterval = "monthly" | "annual";
 export type SubscriptionStatus =
   | "free"
   | "active"
-  | "on_trial"
+  | "trialing"
   | "paused"
   | "past_due"
   | "unpaid"
-  | "cancelled"
-  | "expired";
+  | "canceled"
+  | "incomplete"
+  | "incomplete_expired";
 
 export interface UserProfile {
   id: string;
   email: string | null;
   plan: PlanId;
   subscription_status: SubscriptionStatus;
-  lemon_squeezy_customer_id: string | null;
-  lemon_squeezy_subscription_id: string | null;
+  stripe_customer_id: string | null;
+  stripe_subscription_id: string | null;
   dark_mode_enabled: boolean;
   updated_at: string;
 }
@@ -76,6 +77,19 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
   },
 };
 
+let stripeClient: Stripe | null = null;
+
+export function getStripe(): Stripe {
+  const secretKey = process.env.STRIPE_SECRET_KEY;
+  if (!secretKey) {
+    throw new Error("Missing STRIPE_SECRET_KEY environment variable.");
+  }
+  if (!stripeClient) {
+    stripeClient = new Stripe(secretKey);
+  }
+  return stripeClient;
+}
+
 export function isPaid(
   profile: Pick<UserProfile, "plan" | "subscription_status"> | null | undefined
 ): boolean {
@@ -83,39 +97,39 @@ export function isPaid(
   return (
     profile.plan !== "starter" &&
     (profile.subscription_status === "active" ||
-      profile.subscription_status === "on_trial")
+      profile.subscription_status === "trialing")
   );
 }
 
-export function getVariantId(
+export function getPriceId(
   planId: Exclude<PlanId, "starter">,
   interval: BillingInterval
 ): string | null {
   const map: Record<string, string | undefined> = {
-    "pro:monthly": process.env.LEMONSQUEEZY_VARIANT_PRO_MONTHLY,
-    "pro:annual": process.env.LEMONSQUEEZY_VARIANT_PRO_ANNUAL,
-    "enterprise:monthly": process.env.LEMONSQUEEZY_VARIANT_ENTERPRISE_MONTHLY,
-    "enterprise:annual": process.env.LEMONSQUEEZY_VARIANT_ENTERPRISE_ANNUAL,
+    "pro:monthly": process.env.STRIPE_PRICE_PRO_MONTHLY,
+    "pro:annual": process.env.STRIPE_PRICE_PRO_ANNUAL,
+    "enterprise:monthly": process.env.STRIPE_PRICE_ENTERPRISE_MONTHLY,
+    "enterprise:annual": process.env.STRIPE_PRICE_ENTERPRISE_ANNUAL,
   };
   return map[`${planId}:${interval}`]?.trim() || null;
 }
 
-export function getPlanByVariantId(
-  variantId: string | number | null | undefined
+export function getPlanByPriceId(
+  priceId: string | null | undefined
 ): PlanId {
-  if (!variantId) return "starter";
-  const id = String(variantId).trim();
+  if (!priceId) return "starter";
+  const id = priceId.trim();
 
   if (
-    id === process.env.LEMONSQUEEZY_VARIANT_PRO_MONTHLY?.trim() ||
-    id === process.env.LEMONSQUEEZY_VARIANT_PRO_ANNUAL?.trim()
+    id === process.env.STRIPE_PRICE_PRO_MONTHLY?.trim() ||
+    id === process.env.STRIPE_PRICE_PRO_ANNUAL?.trim()
   ) {
     return "pro";
   }
 
   if (
-    id === process.env.LEMONSQUEEZY_VARIANT_ENTERPRISE_MONTHLY?.trim() ||
-    id === process.env.LEMONSQUEEZY_VARIANT_ENTERPRISE_ANNUAL?.trim()
+    id === process.env.STRIPE_PRICE_ENTERPRISE_MONTHLY?.trim() ||
+    id === process.env.STRIPE_PRICE_ENTERPRISE_ANNUAL?.trim()
   ) {
     return "enterprise";
   }
@@ -123,84 +137,42 @@ export function getPlanByVariantId(
   return "starter";
 }
 
-export async function createLemonCheckout(params: {
-  variantId: string;
+export async function createStripeCheckout(params: {
+  priceId: string;
   userId: string;
   userEmail: string;
-  redirectUrl: string;
+  successUrl: string;
+  cancelUrl: string;
 }): Promise<string> {
-  const apiKey = process.env.LEMONSQUEEZY_API_KEY;
-  const storeId = process.env.LEMONSQUEEZY_STORE_ID;
+  const stripe = getStripe();
 
-  if (!apiKey || !storeId) {
-    throw new Error("Missing Lemon Squeezy API credentials.");
-  }
-
-  const response = await fetch("https://api.lemonsqueezy.com/v1/checkouts", {
-    method: "POST",
-    headers: {
-      Accept: "application/vnd.api+json",
-      "Content-Type": "application/vnd.api+json",
-      Authorization: `Bearer ${apiKey}`,
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    customer_email: params.userEmail || undefined,
+    line_items: [{ price: params.priceId, quantity: 1 }],
+    metadata: { user_id: params.userId },
+    subscription_data: {
+      metadata: { user_id: params.userId },
     },
-    body: JSON.stringify({
-      data: {
-        type: "checkouts",
-        attributes: {
-          checkout_data: {
-            email: params.userEmail,
-            custom: {
-              user_id: params.userId,
-            },
-          },
-          product_options: {
-            redirect_url: params.redirectUrl,
-          },
-        },
-        relationships: {
-          store: {
-            data: { type: "stores", id: storeId },
-          },
-          variant: {
-            data: { type: "variants", id: params.variantId },
-          },
-        },
-      },
-    }),
+    success_url: params.successUrl,
+    cancel_url: params.cancelUrl,
   });
 
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`Lemon Squeezy checkout error (${response.status}): ${body}`);
+  if (!session.url) {
+    throw new Error("Stripe did not return a checkout URL.");
   }
 
-  const json = (await response.json()) as {
-    data?: { attributes?: { url?: string } };
-  };
-  const url = json.data?.attributes?.url;
-
-  if (!url) {
-    throw new Error("Lemon Squeezy did not return a checkout URL.");
-  }
-
-  return url;
+  return session.url;
 }
 
-export function verifyWebhookSignature(
+export function constructStripeEvent(
   rawBody: string,
   signature: string | null
-): boolean {
-  const secret = process.env.LEMONSQUEEZY_WEBHOOK_SECRET;
-  if (!secret || !signature) return false;
-
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(rawBody)
-    .digest("hex");
-
-  const expectedBuf = Buffer.from(expected, "utf8");
-  const signatureBuf = Buffer.from(signature.trim(), "utf8");
-
-  if (expectedBuf.length !== signatureBuf.length) return false;
-  return crypto.timingSafeEqual(expectedBuf, signatureBuf);
+): Stripe.Event {
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret || !signature) {
+    throw new Error("Missing Stripe webhook secret or signature.");
+  }
+  const stripe = getStripe();
+  return stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
 }
