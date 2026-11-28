@@ -44,7 +44,7 @@ theultimatesaas/
 
 ## Etapas de Desenvolvimento
 
-- [ ] **Etapa 1 — Setup do Next.js e Banco no Supabase**
+- [x] **Etapa 1 — Setup do Next.js e Banco no Supabase**
   - **O que fazer:**
     - Inicializar o projeto Next.js (App Router, TypeScript, Tailwind CSS, pasta `src/`) e instalar `@supabase/supabase-js` e `@supabase/ssr`.
     - Configurar `@custom-variant dark (&:where(.dark, .dark *));` em `src/app/globals.css`.
